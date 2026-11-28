@@ -1,0 +1,104 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.4em}
+
+\title{Let the Model Run the Query:\\ A Short Report on Five BIRD Leaderboards}
+\author{Ashish Sinha\\ Independent Researcher\\ \texttt{support@schemagate.app}}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+I ran a frontier model through five benchmarks from the BIRD family: Mini-Dev (2026), LiveSQLBench-Large, BIRD-CRITIC Flash, BIRD-CRITIC PostgreSQL and Effi-SQL. Nothing here is a new model. On every board the method is the same simple idea: let the model run its SQL against a private copy of the database, look at what comes back, and fix it. With Claude Opus 5.5 that reaches 89.13 on Mini-Dev, listed first on BIRD's board. On the other four boards my own runs, scored with the benchmark authors' evaluators, come in above the current first entry on three and second on one. Those four are submitted and wait for the BIRD team's check, so I label them that way throughout. I also report what did not help: more reasoning effort, more attempts, and schema pruning on small databases.
+\end{abstract}
+
+\section{Why I did this}
+
+Most text-to-SQL papers add a component: a schema linker, a candidate generator, a selector, a fine-tuned model. I wanted the opposite. How far does one strong model get if it is simply allowed to run the query and look at the result, the way a person would at a SQL prompt? I kept everything else plain: the benchmark's own prompt content, one tool, and the official scorer.
+
+\section{Setup}
+
+\paragraph{Execution repair (Mini-Dev).} BIRD's fixed baseline prompt with the full schema, one call to Claude Opus 5.5 (medium effort). If the SQL errors, the error goes back to the model, up to three times. If it returns no rows or only NULLs, the model gets one more try. Scored with BIRD's \texttt{evaluation\_ex.py} on all 500 questions per dialect.
+
+\paragraph{A tool-using agent (the other four boards).} Each task runs Claude Code in headless mode (\texttt{claude -p}) with Claude Opus 5.5 at high effort. The model gets the benchmark's own prompt content (schema with sample rows, the user's question or issue, and the problem SQL where there is one) and exactly one tool. The tool runs SQL on that task's private database copy, inside a transaction that is always rolled back, so the model can try an \texttt{UPDATE} or a \texttt{CREATE} and inspect the effect without changing anything. For Effi-SQL the tool can also show query plans and compare the timing and results of two queries. LiveSQLBench's databases are large, so there my library schemagate first picks the tables the question needs (24 at most) and only those go into the prompt; the agent can still query any table. The agent never sees the reference SQL or the test cases. Its final answer goes through the benchmark's own extractor and evaluator.
+
+\paragraph{Where the scores come from.} Mini-Dev was scored by me with BIRD's evaluator and then listed by BIRD. BIRD scored the LiveSQLBench single-call entry. I scored the other runs locally with the official evaluators. For LiveSQLBench and BIRD-CRITIC the BIRD team sent me the answer keys; Effi-SQL needs none, since results are checked against the original query. Before trusting a local setup I ran the reference solutions through it: 479 of 480 pass on LiveSQLBench, 98\% on Flash and 98.5\% on PostgreSQL. A perfect setup would pass all of them.
+
+\section{Results}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Board (tasks) & Metric & This work & Current \#1 on the board & Status \\
+\midrule
+Mini-Dev 2026 (3$\times$500) & EX & \textbf{89.13} & 87.27 (GPT-6.1 Sol) & listed \#1 \\
+LiveSQLBench-Large (480) & pass & 40.21 & 53.33 (AntQL 1.1) & self-scored, would be \#2 \\
+BIRD-CRITIC Flash (200) & pass & \textbf{63.00} & 61.0 (AlphaData + GLM-4.7) & self-scored, submitted \\
+BIRD-CRITIC PG (530) & pass & \textbf{58.11} & 56.79 (AlphaData + GLM-4.7) & self-scored, submitted \\
+Effi-SQL (300) & R-VES & \textbf{91.58} & 82.42 (GPT-5.5 xhigh) & self-scored, submitted \\
+\bottomrule
+\end{tabular}
+\caption{Results as of 28 November 2026. ``Self-scored'' means my run, scored with the benchmark's own evaluator and answer key; the BIRD team has not yet confirmed it.}
+\end{table}
+
+\paragraph{Mini-Dev 2026.} SQLite 93.40, PostgreSQL 87.80, MySQL 86.20, overall 89.13. BIRD's own listed run of the same model is 87.13, so the repair loop adds about two points. It is listed first on the board.
+
+\paragraph{LiveSQLBench-Large.} A single call per task with Claude Sonnet 5.5 and one repair scored 34.58, and BIRD lists it fourth. The agent reached 40.21 (193 of 480). Management tasks (DDL and data changes) pass far more often than queries: 53.4\% against 34.3\%. Nearly every miss (284 of 287) is a wrong result, not an error. The first entry, at 53.33, is still well ahead.
+
+\paragraph{BIRD-CRITIC.} These tasks are real user issues: a query that is wrong, slow or failing, which has to be fixed. Flash passes 126 of 200 and PostgreSQL 308 of 530. The agent usually needs only a few tool calls: it runs the broken SQL, sees why it is wrong, and tests a fix.
+
+\paragraph{Effi-SQL.} The task is to make 300 slow PostgreSQL queries faster without changing their results. The agent keeps the results correct on 294 of them. R-VES is 91.58, 78.67\% of the queries get at least twice as fast, and the geometric mean speedup is 4.41.
+
+\section{What did not help}
+
+\begin{itemize}
+\item \textbf{More effort.} On 40 LiveSQLBench tasks, high effort solved 16 and maximum effort solved 17. Across every run I made on that sample, only 19 tasks were ever solved, so even picking the best answer each time would not have reached first place.
+\item \textbf{Schema pruning on small databases.} My own library, schemagate, picks the tables a question needs. On databases with 50 or more tables it cuts schema tokens by a median of 91\%. On Mini-Dev's small databases, though, the pruned prompt scored \emph{below} the full schema, so Mini-Dev uses the full schema.
+\item \textbf{Extra prompt rules.} Rules mined from earlier failures, such as ``return only the columns asked for'', moved LiveSQLBench by zero tasks on a fresh sample of 40.
+\end{itemize}
+
+\medskip\noindent What did help, every time, was the database answering back. On the Oracle split of UniQL, the same repair loop with a lighter model (Gemini 3.8 Flash) is listed first at 64.93, against 49.61 for the best single-shot baseline. That comparison is not like for like, and the first try alone scores 63.69.
+
+\section{Notes for anyone reproducing this}
+
+\begin{itemize}
+\item The official evaluators assume Linux. On Windows I had to launch subprocesses with the current interpreter, set UTF-8, and close database files before replacing them.
+\item One evaluator assigns working database copies by position within a batch, so parallel batches can share a copy. On Linux that race goes unnoticed. On Windows it fails loudly. Checking a copy out exclusively fixes it.
+\item Never stop a BIRD-CRITIC PostgreSQL evaluation halfway. It drops and recreates the real databases, and stopping it can leave some of them missing.
+\end{itemize}
+
+\section{Limits}
+
+This is one model family and one person's runs. Four of the five headline numbers are self-scored and still need the BIRD team's confirmation; if their numbers differ, theirs are the ones that count. The agent runs used a subscription plan, so I don't have exact API costs; at list price LiveSQLBench works out to about \$1.95 per task, far more than a single call. A loop that executes SQL also needs a sandbox it cannot damage. Here every call was rolled back on a throwaway copy.
+
+\section{Code and data}
+
+Prompts, agent and tool code, predictions and scoring logs are public in \url{https://github.com/ashishsinha1602/schemagate}:
+\begin{itemize}
+\item Mini-Dev 2026: \texttt{benchmarks/} on the main branch (pull request \#242).
+\item LiveSQLBench-Large agent: \url{https://github.com/ashishsinha1602/schemagate/pull/246}
+\item Effi-SQL agent: \url{https://github.com/ashishsinha1602/schemagate/pull/247}
+\item BIRD-CRITIC Flash and PostgreSQL agent: \url{https://github.com/ashishsinha1602/schemagate/pull/249}
+\end{itemize}
+The benchmarks are by the BIRD team: \url{https://bird-bench.github.io}, \url{https://livesqlbench.ai} and \url{https://bird-critic.github.io}.
+
+\section*{References}
+\small
+\begin{enumerate}[label={[\arabic*]}]
+\item J. Li et al. Can LLM Already Serve as a Database Interface? A BIg Bench for Large-Scale Database Grounded Text-to-SQLs. NeurIPS 2023 Datasets and Benchmarks.
+\item BIRD Mini-Dev (2026 update). \url{https://bird-bench.github.io}
+\item LiveSQLBench: a dynamic, contamination-free text-to-SQL benchmark. \url{https://livesqlbench.ai}
+\item BIRD-CRITIC and Effi-SQL: SQL issue fixing and SQL efficiency benchmarks. \url{https://bird-critic.github.io}
+\item UniQL leaderboard. \url{https://jerrygao818.github.io/UniQL/}
+\end{enumerate}
+
+\end{document}
