@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: backtick-quoted names on Databricks and BigQuery.** The SQL parser was not told the dialect for
+  Databricks, Snowflake, BigQuery or DuckDB, so `run_query` refused any statement that quoted a name with
+  backticks ("could not be parsed"). Found on a live Databricks warehouse. Both dialect maps now cover the four.
+- **docs/databricks.md**: schemagate on Databricks, with what was measured on a SQL warehouse and what was not
+  tested ([docs/databricks.md](docs/databricks.md), script in benchmarks/databricks/).
+
 ## 1.20.0
 
 **Make a slow query faster, with proof it returns the same rows** ([docs/optimize.md](docs/optimize.md)).

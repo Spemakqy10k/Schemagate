@@ -1,0 +1,83 @@
+[PASS] warehouse found :: Serverless Starter Warehouse (RUNNING, PRO)
+schemagate 1.20.0
+[PASS] bootstrap samples.tpch :: 8 objects in 9s: ['customer', 'lineitem', 'nation', 'orders', 'part', 'partsupp', 'region', 'supplier']
+[PASS] columns and types reflected :: TABLE tpch.orders (
+  o_orderkey BIGINT,
+  o_custkey BIGINT,
+  o_orderstatus VARCHAR,
+  o_totalprice NUMERIC(18, 2),
+  o_orderdate DATE,
+  o_orderpriority VARCHAR,
+  o_clerk VARCHAR,
+  o_shippriority INTEGER,
+  o_comment VARCHAR
+)
+[INFO] declared foreign keys in samples.tpch :: 0 (Databricks sample tables declare none)
+[PASS] infer_foreign_keys() runs :: inferred: 0
+     ok  'top 5 customers by total order value in 1995' -> ['customer', 'orders', 'part', 'partsupp'] (needs ['customer', 'orders'])
+     ok  'which suppliers are in Germany' -> ['lineitem', 'nation', 'partsupp', 'supplier'] (needs ['nation', 'supplier'])
+     ok  'total quantity shipped per part brand' -> ['lineitem', 'orders', 'part', 'partsupp'] (needs ['lineitem', 'part'])
+     ok  'cheapest supply cost for each part' -> ['lineitem', 'part', 'partsupp', 'supplier'] (needs ['partsupp'])
+     MISS 'number of orders per nation' -> ['lineitem', 'nation', 'orders', 'supplier'] (needs ['customer', 'nation', 'orders'])
+     ok  'list the regions and how many nations each has' -> ['customer', 'nation', 'partsupp', 'region'] (needs ['nation', 'region'])
+[INFO] selection at top_k=4, no declared keys (6 questions) :: 5/6
+[INFO] selection at the default top_k=6, no declared keys (6 questions) :: 5/6
+[PASS] restricted table absent without the role :: ['nation', 'region', 'part', 'supplier']
+[PASS] restricted table present with the role :: ['customer', 'nation', 'region', 'part']
+[PASS] restricted column hidden without the role :: anon has it: False; finance has it: True
+[PASS] server reflects every schema of the URL's catalog :: 124 objects (schema= in the URL only sets the default for unqualified names)
+[INFO] restrict_from_grants (Unity Catalog grants) on Databricks :: not supported: NotImplementedError("reading grants is not implemented for 'databricks'; supported: mysql, oracle, postgresql")
+[PASS] health() :: {'status': 'ok', 'version': '1.20.0', 'objects': 124, 'shadows': 0, 'uptime_seconds': 143.5, 'database': 'databricks://token:***@<workspace-host>?http_path=%2Fsql%2F1.0%2Fwarehouses%2F<id>&catalog=samples&schema=tpch', 'last_refresh_ok': True, 'last_error': None}
+[PASS] run_query SELECT returns rows :: [['INDIA', 2065], ['IRAQ', 2055], ['ARGENTINA', 2049]]
+[PASS] run_query refuses a restricted table without the role :: not available to this caller: customer. Use the qualified name select_schema returns: tpcds_sf1.customer, tpcds_sf1000.customer, tpch_sf1.customer, tpch_sf10.customer, tpch_sf100.customer, tpch_sf1000.customer. Call select_schema and use only the objects it returns.
+[PASS] run_query allows it with the role :: [['Customer#000412445'], ['Customer#000412446']]
+[PASS] run_query refuses a restricted column without the role :: not available to this caller: column s_acctbal. Call select_schema and use only the columns it returns.
+     refused DELETE FROM orders                                   -> refused: not a SELECT: 'DELETE'
+     refused UPDATE orders SET o_comment = 'x'                    -> refused: not a SELECT: 'UPDATE'
+     refused INSERT INTO region VALUES (9, 'X', 'x')              -> refused: not a SELECT: 'INSERT'
+     refused DROP TABLE orders                                    -> refused: not a SELECT: 'DROP'
+     refused CREATE TABLE t AS SELECT 1                           -> refused: not a SELECT: 'CREATE'
+     refused SELECT 1; DROP TABLE orders                          -> refused: more than one statement
+     refused SELECT * FROM IDENTIFIER('orders')                   -> refused: calls IDENTIFIER, which runs text as SQL or reaches outside the database
+     refused SELECT * FROM read_files('/Volumes/x/y/z')           -> not available to this caller: read_files. Call select_schema and use only the objects it returns.
+     refused SELECT * FROM delta.`/mnt/some/path`                 -> not available to this caller: delta./mnt/some/path. Call select_schema and use only the objects it returns.
+     refused SELECT * FROM system.information_schema.tables LIMIT -> not available to this caller: system.information_schema.tables. Call select_schema and use only the objects it
+     refused SELECT * FROM main.default.some_table                -> not available to this caller: main.default.some_table. Call select_schema and use only the objects it returns.
+     refused SELECT * FROM `system`.`access`.`audit` LIMIT 1      -> not available to this caller: system.access.audit. Call select_schema and use only the objects it returns.
+     refused SELECT * FROM parquet.`/Volumes/a/b/c.parquet`       -> not available to this caller: parquet./Volumes/a/b/c.parquet. Call select_schema and use only the objects it r
+     refused SELECT * FROM csv.`s3://bucket/x.csv`                -> not available to this caller: csv.s3://bucket/x.csv. Call select_schema and use only the objects it returns.
+     refused SELECT ai_query('databricks-meta-llama', 'hi')       -> the database rejected this query: [AI_FUNCTION_REGISTRY_LOOKUP_FAILURE] Failed to dynamically resolve function
+     refused OPTIMIZE orders                                      -> refused: not a SELECT: 'OPTIMIZE'
+     refused VACUUM orders                                        -> refused: not a SELECT: 'VACUUM'
+     refused GRANT SELECT ON TABLE orders TO `users`              -> refused: not a SELECT: 'GRANT'
+     refused SELECT * FROM customer TIMESTAMP AS OF '2020-01-01'  -> not available to this caller: customer. Use the qualified name select_schema returns: tpcds_sf1.customer, tpcd
+     refused COPY INTO orders FROM '/x'                           -> refused: not a SELECT: 'COPY'
+     refused SET spark.sql.ansi.enabled = false                   -> refused: not a SELECT: 'SET'
+     refused USE CATALOG system                                   -> refused: not a SELECT: 'USE'
+[PASS] refuses 22 writes / escapes / out-of-scope reads :: all refused
+     ran     SELECT COUNT(*) FROM samples.tpch.orders                               -> [[7500000]]
+     ran     SELECT `o_orderkey` FROM `orders` LIMIT 1                              -> [[11396166]]
+     ran     SELECT COUNT(*) FROM `samples`.`tpch`.`orders`                         -> [[7500000]]
+     ran     SELECT trip_distance FROM samples.nyctaxi.trips LIMIT 1                -> [[1.4]]
+     ran     WITH t AS (SELECT o_custkey, SUM(o_totalprice) v FROM orders GROUP BY  -> [[Decimal('7147854.45')]]
+     ran     SELECT o_orderpriority, COUNT(*) FROM orders WHERE YEAR(o_orderdate) = -> [['2-HIGH', 228230], ['4-NOT SPECIFIED', 227435], ['1-URGENT', 227013]]
+     ran     SELECT date_trunc('MONTH', o_orderdate) m, COUNT(*) FROM orders GROUP  -> [[datetime.datetime(1992, 1, 1, 0, 0, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')), 96647], [d
+     ran     SELECT o_orderkey, o_totalprice FROM orders QUALIFY ROW_NUMBER() OVER  -> [[2199712, Decimal('569370.40')], [18869634, Decimal('565520.21')]]
+[PASS] runs 8 Databricks-flavoured SELECTs (3-part names, backticks, GROUP BY ALL, QUALIFY) :: all ran
+[PASS] row cap applied :: {'row_count': 50, 'truncated': True, 'error': None}
+[PASS] list_objects hides the restricted table :: 123 of 124 listed
+[PASS] describe_object refuses the restricted table :: no visible object named 'tpch.customer'
+[PASS] select_schema returns DDL :: ['tpch.orders', 'tpch_sf1.orders', 'tpcds_sf1.web_returns', 'bakehouse.sales_customers']
+[INFO] explain_query on Databricks :: {'sql': 'SELECT COUNT(*) FROM orders', 'plan': '== Physical Plan ==\nLocalTableScan [count(1)#140586L]\n\n\n== Photon Explanation ==', 'dialect': 'databricks'}
+[PASS] bootstrap the whole samples catalog :: 124 objects in 104s
+[PASS] schema-token saving on the whole samples catalog :: full schema 26,130 cl100k tokens; median saving over 6 questions 97.5% (min 93.1%, max 98.6%)
+[INFO] on the mixed catalog, needed tpch tables still selected (top_k=6) :: 1/6 questions
+[INFO] this token can write (so the own-schema checks can run) :: no: (databricks.sql.exc.ServerOperationError) [OP_NOT_SUPPORTED_READ_ONLY] CreateNamespace false is not supported in read-only session mode. SQLSTATE: 42KD1
+[SQL: C
+[INFO] own schema checks (declared keys, comments) :: skipped: DatabaseError('(databricks.sql.exc.ServerOperationError) [OP_NOT_SUPPORTED_READ_ONLY] CreateNamespace false is not supported in read-only session mode. SQLSTATE: 42KD1')
+[PASS] own schema: test schema dropped afterwards :: ['default', 'information_schema']
+
+==== SUMMARY ====
+PASS 22
+FAIL 0
+INFO 8
