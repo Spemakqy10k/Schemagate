@@ -1,5 +1,7 @@
 # BIRD-CRITIC 1.0 Flash: 63.00% with a Claude Code agent
 
+> **Official score (2026-11-30):** the BIRD team scored these predictions with their evaluator at **127/200 (63.50%)** and listed the entry at #1 on the BIRD-CRITIC 1.0 Flash board. Our local score, reported below, was 126/200 (63.00%).
+
 [BIRD-CRITIC 1.0 Flash](https://huggingface.co/datasets/birdsql/bird-critic-1.0-flash-exp) has 200 real
 PostgreSQL user issues. Each gives a database, the user's problem and their broken SQL, and the system
 returns corrected SQL. A task counts as solved only if the prediction passes the task's test cases.

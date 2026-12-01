@@ -1,5 +1,7 @@
 # BIRD-CRITIC 1.0 PostgreSQL: 58.11% with a Claude Code agent
 
+> **Official score (2026-11-30):** the BIRD team scored these predictions with their evaluator at **310/530 (58.49%)** and listed the entry at #1 on the BIRD-CRITIC 1.0 PostgreSQL board. Our local score, reported below, was 308/530 (58.11%).
+
 [BIRD-CRITIC 1.0 PostgreSQL](https://huggingface.co/datasets/birdsql/bird-critic-1.0-postgresql) has 530 real
 PostgreSQL user issues. Each gives a database, the user's problem and their broken SQL, and the system
 returns corrected SQL. A task counts as solved only if the prediction passes the task's test cases.
