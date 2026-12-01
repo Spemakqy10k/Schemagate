@@ -25,7 +25,9 @@ Most text-to-SQL prompts carry the whole schema, and on a big database that is m
 
 <sub>Measured, not drawn: `python docs/media/make_token_gif.py` rebuilds it from the seeded 1,201-object fixture, counting with tiktoken's cl100k_base.</sub>
 
-**On BIRD's leaderboard:** 74.34 execution accuracy on the hidden test set, scored by the BIRD team ([leaderboard](https://bird-bench.github.io/)). On BIRD Mini-Dev it scored SQLite 81.0, PostgreSQL 72.6, MySQL 72.4 with Claude Opus 5.5 and one model call per question, #1 in all three on that board; BIRD has since released an updated Mini-Dev (2026-10-28) and lists those results in its legacy table ([run files](benchmarks/results/bird_minidev/README.md)).
+**On BIRD's leaderboard:** 74.34 execution accuracy on the hidden test set, scored by the BIRD team ([leaderboard](https://bird-bench.github.io/)). On BIRD Mini-Dev it scored SQLite 81.0, PostgreSQL 72.6, MySQL 72.4 with Claude Opus 5.5 and one model call per question, #1 in all three on that board; BIRD has since released an updated Mini-Dev (2026-10-28) and lists those results in its legacy table ([run files](benchmarks/results/bird_minidev/README.md)). On the updated Mini-Dev (2026), execution-guided repair with Claude Opus 5.5 is listed #1 at 89.13.
+
+**Report:** [Let the Model Run the Query: A Short Report on Five BIRD Leaderboards](https://doi.org/10.5281/zenodo.24631044) (DOI [10.5281/zenodo.24631044](https://doi.org/10.5281/zenodo.24631044), [PDF](docs/papers/let_the_model_run_the_query.pdf)) describes that run and our other BIRD-family runs. Results the BIRD team has not yet confirmed are marked self-scored there.
 
 If it cut your prompt, a ⭐ helps other people building SQL agents find it.
 
