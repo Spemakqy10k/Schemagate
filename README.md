@@ -25,6 +25,8 @@ Most text-to-SQL prompts carry the whole schema, and on a big database that is m
 
 <sub>Measured, not drawn: `python docs/media/make_token_gif.py` rebuilds it from the seeded 1,201-object fixture, counting with tiktoken's cl100k_base.</sub>
 
+**On BIRD-CRITIC 1.0:** #1 on the Flash board at 63.50% and #1 on the PostgreSQL board at 58.49% (schemagate Claude Code agent, Claude Opus 5.5), both scored by the BIRD team from our submitted predictions; pipeline verification is separate, so the rows show with the board's Verified filter off ([leaderboard](https://bird-critic.github.io/), [Flash run files](benchmarks/results/bird_critic_flash_agent/README.md), [PostgreSQL run files](benchmarks/results/bird_critic_pg_agent/README.md)).
+
 **On LiveSQLBench-Large-v1:** #2 on the Agent board at 40.21% (schemagate + Claude Code agent, Opus 5.5), reproduced by the BIRD team ([leaderboard](https://livesqlbench.ai/), [run files](benchmarks/results/livesqlbench_large_agent/README.md)).
 
 **On BIRD's leaderboard:** 74.34 execution accuracy on the hidden test set, scored by the BIRD team ([leaderboard](https://bird-bench.github.io/)). On BIRD Mini-Dev it scored SQLite 81.0, PostgreSQL 72.6, MySQL 72.4 with Claude Opus 5.5 and one model call per question, #1 in all three on that board; BIRD has since released an updated Mini-Dev (2026-10-28) and lists those results in its legacy table ([run files](benchmarks/results/bird_minidev/README.md)). On the updated Mini-Dev (2026), execution-guided repair with Claude Opus 5.5 is listed #1 at 89.13.
@@ -473,6 +475,7 @@ call per question, about 2,100 prompt tokens, no candidates, no voting, no agent
 | BIRD dev, all 1,534 questions | Claude Opus 5.5 | **77.12** | hidden test set, scored by BIRD: 72.11 for this setup; 74.34 with 4 training examples per prompt (dev 84.03) |
 | BIRD Mini-Dev, SQLite / PostgreSQL / MySQL | Claude Opus 5.5 | **81.0 / 72.6 / 72.4**, #1 on all three on the pre-update board | next best on that board: 75.6 / 69.0 / 49.2 (BIRD's legacy table since its 2026-10-28 Mini-Dev update) |
 | LiveSQLBench-Large-v1, Agent | Claude Opus 5.5 + Claude Code agent | **40.21**, #2 on the Agent board, reproduced by BIRD | 53.33 (#1); single-call schemagate + Sonnet 5.5: 34.58, re-run by BIRD at 35.21 (Verified) |
+| BIRD-CRITIC 1.0, Flash / PostgreSQL | Claude Opus 5.5 + Claude Code agent | **63.50 / 58.49**, #1 on both boards, scored by BIRD | 61.00 / 56.79 (AlphaData + GLM-4.7) |
 | UniQL, Oracle dialect, first try, re-audited 2026-11-12 release | Gemini 3.8 Flash | **63.69** | 49.61 (Claude Sonnet 4.5, scored before the re-audit) |
 | Spider 2.0-lite, the 135 SQLite questions only | Claude Sonnet 5.5 | **71.9** | 57.78 Pass@1 (FlexSQL agent, gpt-oss-120b) |
 | Spider 2.0-lite, the 205 BigQuery questions | Claude Sonnet 5.5 | **45.9** | no BigQuery-only row published |
