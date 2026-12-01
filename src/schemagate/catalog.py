@@ -246,6 +246,20 @@ def _named_in(question_tokens: List[str], doc: ObjectDoc) -> bool:
                for i in range(len(question_tokens) - n + 1))
 
 
+def _schema_named_in(question_tokens: List[str], doc: ObjectDoc) -> bool:
+    """True if the question spells out this object's schema.
+
+    A copy in a variant schema has the same name as the table it copies, so
+    the name cannot tell them apart. Asking for ``tpch_sf10`` can.
+    """
+    schema = tokenize(doc.schema or "")
+    if not schema or len(schema) > len(question_tokens):
+        return False
+    n = len(schema)
+    return any(question_tokens[i:i + n] == schema
+               for i in range(len(question_tokens) - n + 1))
+
+
 class _BM25:
     """Small in-memory BM25. Rebuilt on bootstrap; schemas are not big."""
 
@@ -478,6 +492,7 @@ class Catalog:
         self._order: List[str] = []
         self._bm25: Optional[_BM25] = None
         self._shadows: Dict[str, str] = {}      # shadow qname -> base qname
+        self._schema_copies: Dict[str, str] = {}  # the subset that copies another schema's table
         self._dims: Optional[Dict[str, int]] = None
         self._stale = True
         from .ontology import Ontology
@@ -1258,7 +1273,46 @@ class Catalog:
                 # Found by the property test, not by a schema: nobody writes
                 # that name on purpose, which is exactly why nothing caught it.
                 found[q] = (d.name or "")[:m.start()]
+        self._schema_copies = self._find_schema_copies(found)
+        found.update(self._schema_copies)
         return found
+
+    def _find_schema_copies(self, taken: Dict[str, str]) -> Dict[str, str]:
+        """Map a table in a variant schema to the same table in the base schema.
+
+        ``tpch_sf10.orders`` is a copy of ``tpch.orders`` when the schema is
+        named ``<base>_<something>`` and both tables have the same name and the
+        same columns with the same types. Column order is not compared: three
+        of the ``tpch_sf1000`` tables list theirs in a different order from
+        ``tpch`` and are no less copies for it. Scale-factor,
+        dev, staging and archive schemas all look like this. On a catalog that
+        holds the same eight tables in five schemas, the copies took five of
+        six selection slots for a question about one table and pushed out the
+        table it had to be joined to (measured on Databricks ``samples``).
+
+        The schema name has to say it is a variant. Two unrelated schemas that
+        happen to hold an identical table (``crm.country`` and
+        ``billing.country``) are left alone: nothing says which one is the
+        copy.
+        """
+        groups: Dict[tuple, Dict[str, str]] = {}
+        for q, d in self._docs.items():
+            if q in taken or not d.schema or not d.columns:
+                continue
+            sig = ((d.name or "").lower(),
+                   tuple(sorted((c.name.lower(), str(c.type).lower()) for c in d.columns)))
+            groups.setdefault(sig, {})[d.schema.lower()] = q
+        copies: Dict[str, str] = {}
+        for by_schema in groups.values():
+            if len(by_schema) < 2:
+                continue
+            for schema, q in by_schema.items():
+                bases = [b for b in by_schema if b != schema and schema.startswith(b + "_")]
+                if bases:
+                    # The shortest base: `tpch_sf10_tmp` points at `tpch`, not
+                    # at `tpch_sf10`, which is itself a copy.
+                    copies[q] = by_schema[min(bases, key=len)]
+        return copies
 
     def _find_shadows_by_base(self) -> Dict[str, str]:
         """Map each backup/staging-style object to the real object it shadows.
@@ -1622,7 +1676,22 @@ class Catalog:
             # Demote it -- only while the object it shadows is visible to
             # this caller, so scoping can never make a shadow vanish along
             # with its base.
-            if (s and q in self._shadows
+            # A copy in a variant schema carries the base table's exact name,
+            # so naming the table says nothing about which copy was meant;
+            # only naming the schema does. While it is demoted it also earns
+            # no name boost, or `part` would lift all five `part` tables and
+            # leave them where they started.
+            copy_asked_for = (q in self._schema_copies
+                              and _schema_named_in(q_tokens, self._docs[q]))
+            copy_demoted = (q in self._schema_copies and not copy_asked_for
+                            and self._schema_copies[q] in allowed_set)
+            if copy_demoted:
+                s *= SHADOW_PENALTY
+            elif copy_asked_for:
+                # `tpch_sf10` was typed. Its table otherwise ties with the
+                # base's, and the tie-break is alphabetical: the base wins.
+                s *= NAMED_BOOST
+            elif (s and q in self._shadows and q not in self._schema_copies
                     and (self._shadows[q] in allowed_set
                          or self._shadows[q] not in self._docs)
                     and not _named_in(q_tokens, self._docs[q])):
@@ -1645,7 +1714,7 @@ class Catalog:
             # for `fact_claim_line_v2` also spells out `fact_claim_line`, and
             # boosting both handed it to the shorter one, which is the table
             # the question went out of its way not to ask for.
-            if s and (q in _named_best or q in _term_objs):
+            if s and not copy_demoted and (q in _named_best or q in _term_objs):
                 s *= NAMED_BOOST
             if s:
                 fused[q] = s

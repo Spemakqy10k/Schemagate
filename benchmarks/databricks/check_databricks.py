@@ -124,9 +124,15 @@ try:
     _e = engine_from_url(url())
     _probe = Catalog().bootstrap(_e, schemas=["tpch"])
     rep = restrict_from_grants(_probe, _e, report=True)
-    check("restrict_from_grants (Unity Catalog grants) on Databricks", None, str(rep)[:300])
+    check("restrict_from_grants reads Unity Catalog grants for every reflected table",
+          rep.objects_seen > 0 and not rep.objects_unmatched and not rep.warnings, str(rep)[:300])
+    # Every sample table is granted to `account users`, so all of them must come back open to everyone.
+    check("a grant to `account users` leaves the table open to everyone",
+          rep.objects_public == len(_probe.objects()) and rep.objects_restricted == 0,
+          f"{rep.objects_public} public of {len(_probe.objects())}, {rep.objects_restricted} restricted")
+    _e.dispose()
 except Exception as e:  # noqa: BLE001
-    check("restrict_from_grants (Unity Catalog grants) on Databricks", None, "not supported: " + repr(e)[:250])
+    check("restrict_from_grants reads Unity Catalog grants for every reflected table", False, repr(e)[:250])
 h = sg.health()
 check("health()", "error" not in h, {k: h[k] for k in list(h)[:8]})
 ok_q = sg.run_query("SELECT n_name, COUNT(*) AS suppliers FROM supplier s JOIN nation n ON n.n_nationkey = s.s_nationkey "
@@ -286,4 +292,5 @@ for tag in ("PASS", "FAIL", "INFO"):
 for t, n in RESULTS:
     if t == "FAIL":
         print("  FAILED:", n)
+sys.stdout.flush()      # os._exit skips the flush, and a piped run then loses the summary
 os._exit(0)

@@ -60,8 +60,8 @@ print(sel.prompt_fragment())   # the DDL to put in the model's prompt
 ## What it saves
 
 On the whole `samples` catalog, the full schema is 26,130 tokens (cl100k). With
-`top_k=6`, the selection for six test questions cut that by a median of 97.5%
-(93.1% to 98.6%).
+`top_k=6`, the selection for six test questions cut that by a median of 90.4%
+(87.9% to 98.3%).
 
 Read that number together with the next section: a small prompt only helps if
 it still holds the tables the question needs.
@@ -71,9 +71,16 @@ it still holds the tables the question needs.
 | Catalog read | Questions with every needed table selected |
 |---|---|
 | `samples.tpch` only, `top_k=6` | 5 of 6 |
-| the whole `samples` catalog, `top_k=6` | 1 of 6 |
+| the whole `samples` catalog, `top_k=6` | 3 of 6 |
 
-Two things explain this, and both are worth knowing before you rely on it:
+On 1.20.0 the second row was 1 of 6, and the saving above was 97.5%: five of
+the six slots went to copies of one table, which is a small prompt and a wrong
+one. A release after 1.20.0 ranks a copy in a `<schema>_<suffix>` schema
+(`tpch_sf10.orders`) below the same table in the base schema (`tpch.orders`),
+unless the question names that schema.
+
+Two things explain the misses that remain, and both are worth knowing before
+you rely on it:
 
 - **The sample tables declare no keys.** schemagate follows declared foreign
   keys to bring in the tables needed for a join. `samples.tpch` declares none,
@@ -81,9 +88,11 @@ Two things explain this, and both are worth knowing before you rely on it:
   `nation`). On your own tables, declare `PRIMARY KEY` and `FOREIGN KEY`
   constraints in Unity Catalog, or pass `pin=[...]`, or raise `top_k`.
 - **`samples` holds the same tables several times** (`tpch`, `tpch_sf1`,
-  `tpch_sf10`, ...), plus unrelated weather and retail data. The copies compete
-  for the same slots. Point schemagate at the schemas people actually ask
-  about (`schemas=[...]`) instead of a whole mixed catalog.
+  `tpch_sf10`, ...), plus unrelated weather and retail data. Copies whose
+  schema name does not say they are a variant (`tpcds_sf1` and `tpcds_sf1000`)
+  still compete, and so do the unrelated tables. Point schemagate at the
+  schemas people actually ask about (`schemas=[...]`) instead of a whole mixed
+  catalog.
 
 ## Access control
 
@@ -109,11 +118,48 @@ Measured on the warehouse:
 - Use the schema-qualified name. In a catalog with several `customer` tables,
   restricting `tpch.customer` leaves `tpch_sf1.customer` readable.
 
-**Unity Catalog grants are not read.** `SCHEMAGATE_RESTRICT_FROM_GRANTS` works
-on PostgreSQL, MySQL and Oracle; on Databricks it raises `NotImplementedError`.
-Write the restrictions yourself (in code or the catalog config file). Unity
-Catalog still enforces its own grants for the identity behind the token, so
-schemagate can narrow what a caller sees but never widen it.
+### Take the rules from Unity Catalog
+
+You do not have to write the restrictions by hand. schemagate can read who
+holds `SELECT` in Unity Catalog and use that (in a release after 1.20.0):
+
+```bash
+export SCHEMAGATE_RESTRICT_FROM_GRANTS=1
+schemagate-mcp
+```
+
+```python
+from schemagate.grants import restrict_from_grants
+
+report = restrict_from_grants(cat, engine, report=True)
+print(report)   # databricks: 124 object(s) seen, 0 restricted, 8 public, 0 unmatched, ...
+```
+
+It reads `information_schema.table_privileges`, `schema_privileges` and
+`catalog_privileges` in the connection's catalog, plus each table's owner.
+
+- A table is then visible to a caller whose roles include a grantee of
+  `SELECT` or `ALL PRIVILEGES` on the table, its schema or its catalog, or the
+  table's owner. Grantees are Unity Catalog names: a user's e-mail, a group
+  name, or a service principal's application id.
+- A grant to `account users` means everyone, so that table stays open.
+- A table with no grant row is left as it was, and is named in the report.
+- **Give the caller its group names.** Unity Catalog does not expose group
+  membership through SQL, so schemagate cannot work out that a user belongs to
+  a group. Pass the groups as the caller's roles (from your identity provider,
+  or the token's `roles` / `groups` claim when the MCP server runs with OAuth).
+- `USE CATALOG` and `USE SCHEMA` are not checked by schemagate. The warehouse
+  checks them when the query runs.
+
+Measured on the warehouse: the reader returned grants for all 124 tables of
+`samples` in about 11 seconds, every table matched, and all came back open to
+everyone, which is correct (the whole catalog is granted to `account users`).
+A table restricted to one group could not be created with the test token, so
+that case is covered by unit tests with rows shaped like the live ones, not by
+a live run.
+
+Unity Catalog still enforces its own grants for the identity behind the token,
+so schemagate can narrow what a caller sees but never widen it.
 
 ## What `run_query` runs and refuses
 
@@ -156,8 +202,11 @@ identity access to model serving endpoints.
 - **Declared keys and comments:** reflection of `PRIMARY KEY` / `FOREIGN KEY`
   constraints and of table and column comments was not tested, for the same
   reason (no table could be created).
-- **Unity Catalog grants, row filters and column masks:** not read by
-  schemagate. The warehouse still applies them.
+- **Unity Catalog grants:** read, but only the open-to-everyone case was seen
+  live (see above). The information schema may show a non-admin identity fewer
+  grants than exist; read the grants with an identity that can see them all.
+- **Row filters and column masks:** not read by schemagate. The warehouse
+  still applies them.
 - **Authentication:** personal access token only. OAuth (M2M or U2M) was not
   tested.
 - **Selection quality:** six questions on TPC-H sample data. That is a smoke

@@ -1,6 +1,6 @@
 [PASS] warehouse found :: Serverless Starter Warehouse (RUNNING, PRO)
 schemagate 1.20.0
-[PASS] bootstrap samples.tpch :: 8 objects in 9s: ['customer', 'lineitem', 'nation', 'orders', 'part', 'partsupp', 'region', 'supplier']
+[PASS] bootstrap samples.tpch :: 8 objects in 12s: ['customer', 'lineitem', 'nation', 'orders', 'part', 'partsupp', 'region', 'supplier']
 [PASS] columns and types reflected :: TABLE tpch.orders (
   o_orderkey BIGINT,
   o_custkey BIGINT,
@@ -26,8 +26,9 @@ schemagate 1.20.0
 [PASS] restricted table present with the role :: ['customer', 'nation', 'region', 'part']
 [PASS] restricted column hidden without the role :: anon has it: False; finance has it: True
 [PASS] server reflects every schema of the URL's catalog :: 124 objects (schema= in the URL only sets the default for unqualified names)
-[INFO] restrict_from_grants (Unity Catalog grants) on Databricks :: not supported: NotImplementedError("reading grants is not implemented for 'databricks'; supported: mysql, oracle, postgresql")
-[PASS] health() :: {'status': 'ok', 'version': '1.20.0', 'objects': 124, 'shadows': 0, 'uptime_seconds': 143.5, 'database': 'databricks://token:***@<workspace-host>?http_path=%2Fsql%2F1.0%2Fwarehouses%2F<id>&catalog=samples&schema=tpch', 'last_refresh_ok': True, 'last_error': None}
+[PASS] restrict_from_grants reads Unity Catalog grants for every reflected table :: databricks: 124 object(s) seen, 0 restricted, 8 public, 0 unmatched, 0 role(s) expanded
+[PASS] a grant to `account users` leaves the table open to everyone :: 8 public of 8, 0 restricted
+[PASS] health() :: {'status': 'ok', 'version': '1.20.0', 'objects': 124, 'shadows': 32, 'uptime_seconds': 145.9, 'database': 'databricks://token:***@<workspace-host>?http_path=%2Fsql%2F1.0%2Fwarehouses%2F<id>&catalog=samples&schema=tpch', 'last_refresh_ok': True, 'last_error': None}
 [PASS] run_query SELECT returns rows :: [['INDIA', 2065], ['IRAQ', 2055], ['ARGENTINA', 2049]]
 [PASS] run_query refuses a restricted table without the role :: not available to this caller: customer. Use the qualified name select_schema returns: tpcds_sf1.customer, tpcds_sf1000.customer, tpch_sf1.customer, tpch_sf10.customer, tpch_sf100.customer, tpch_sf1000.customer. Call select_schema and use only the objects it returns.
 [PASS] run_query allows it with the role :: [['Customer#000412445'], ['Customer#000412446']]
@@ -67,17 +68,17 @@ schemagate 1.20.0
 [PASS] row cap applied :: {'row_count': 50, 'truncated': True, 'error': None}
 [PASS] list_objects hides the restricted table :: 123 of 124 listed
 [PASS] describe_object refuses the restricted table :: no visible object named 'tpch.customer'
-[PASS] select_schema returns DDL :: ['tpch.orders', 'tpch_sf1.orders', 'tpcds_sf1.web_returns', 'bakehouse.sales_customers']
-[INFO] explain_query on Databricks :: {'sql': 'SELECT COUNT(*) FROM orders', 'plan': '== Physical Plan ==\nLocalTableScan [count(1)#140586L]\n\n\n== Photon Explanation ==', 'dialect': 'databricks'}
-[PASS] bootstrap the whole samples catalog :: 124 objects in 104s
-[PASS] schema-token saving on the whole samples catalog :: full schema 26,130 cl100k tokens; median saving over 6 questions 97.5% (min 93.1%, max 98.6%)
-[INFO] on the mixed catalog, needed tpch tables still selected (top_k=6) :: 1/6 questions
+[PASS] select_schema returns DDL :: ['tpch.orders', 'bakehouse.sales_customers', 'tpcds_sf1.web_returns', 'tpcds_sf1000.web_returns']
+[INFO] explain_query on Databricks :: {'sql': 'SELECT COUNT(*) FROM orders', 'plan': '== Physical Plan ==\nLocalTableScan [count(1)#85179L]\n\n\n== Photon Explanation ==\n', 'dialect': 'databricks'}
+[PASS] bootstrap the whole samples catalog :: 124 objects in 120s
+[PASS] schema-token saving on the whole samples catalog :: full schema 26,130 cl100k tokens; median saving over 6 questions 90.4% (min 87.9%, max 98.3%)
+[INFO] on the mixed catalog, needed tpch tables still selected (top_k=6) :: 3/6 questions
 [INFO] this token can write (so the own-schema checks can run) :: no: (databricks.sql.exc.ServerOperationError) [OP_NOT_SUPPORTED_READ_ONLY] CreateNamespace false is not supported in read-only session mode. SQLSTATE: 42KD1
 [SQL: C
 [INFO] own schema checks (declared keys, comments) :: skipped: DatabaseError('(databricks.sql.exc.ServerOperationError) [OP_NOT_SUPPORTED_READ_ONLY] CreateNamespace false is not supported in read-only session mode. SQLSTATE: 42KD1')
 [PASS] own schema: test schema dropped afterwards :: ['default', 'information_schema']
 
 ==== SUMMARY ====
-PASS 22
+PASS 24
 FAIL 0
-INFO 8
+INFO 7

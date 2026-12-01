@@ -462,7 +462,81 @@ def _my_role_graph(engine):
     return graph
 
 
+# --------------------------------------------------------------------------
+# Databricks (Unity Catalog)
+# --------------------------------------------------------------------------
+
+#: The group every user of the account belongs to. A grant to it is Unity
+#: Catalog's PUBLIC, and is reported under that name so the PUBLIC rule in
+#: `restrict_from_grants` fires. Left as a role called "account users" it
+#: would be a role every principal has to remember to hold.
+_DBX_EVERYONE = "account users"
+
+#: Unity Catalog privileges are inherited downward: SELECT on a catalog or a
+#: schema covers every table in it. `table_privileges` already carries those
+#: rows (`inherited_from` is CATALOG or SCHEMA; measured on a live warehouse,
+#: where every `samples` table shows SELECT for `account users` inherited from
+#: the catalog). The schema and catalog passes repeat that expansion on
+#: purpose: a grant that is missed leaves a table restricted to too few
+#: people, and the UNION makes the repeat free.
+#:
+#: ALL PRIVILEGES includes SELECT. An owner can always read its own table and
+#: has no grant row, so the owner pass is not optional.
+#:
+#: SELECT alone does not let a principal read: Unity Catalog also wants USE
+#: CATALOG and USE SCHEMA. Those are not folded in here. They can arrive
+#: through a different group than SELECT does, which a flat list of roles
+#: cannot express, and the warehouse still enforces them on every query.
+_DBX_SQL = """
+    SELECT table_schema, table_name, grantee
+      FROM {cat}.information_schema.table_privileges
+     WHERE privilege_type IN ('SELECT', 'ALL_PRIVILEGES', 'ALL PRIVILEGES')
+       AND table_schema <> 'information_schema'
+    UNION
+    SELECT t.table_schema, t.table_name, s.grantee
+      FROM {cat}.information_schema.schema_privileges s
+      JOIN {cat}.information_schema.tables t
+        ON t.table_schema = s.schema_name
+     WHERE s.privilege_type IN ('SELECT', 'ALL_PRIVILEGES', 'ALL PRIVILEGES')
+       AND t.table_schema <> 'information_schema'
+    UNION
+    SELECT t.table_schema, t.table_name, c.grantee
+      FROM {cat}.information_schema.catalog_privileges c
+      JOIN {cat}.information_schema.tables t
+        ON t.table_catalog = c.catalog_name
+     WHERE c.privilege_type IN ('SELECT', 'ALL_PRIVILEGES', 'ALL PRIVILEGES')
+       AND t.table_schema <> 'information_schema'
+    UNION
+    SELECT table_schema, table_name, table_owner
+      FROM {cat}.information_schema.tables
+     WHERE table_schema <> 'information_schema'
+       AND table_owner IS NOT NULL
+"""
+
+
+def _dbx_grants(engine):
+    """Who holds SELECT on each table of the connection's catalog.
+
+    Grantees are Unity Catalog principals: a user's e-mail, a group name, or a
+    service principal's application id. There is no role graph to read. Group
+    membership lives in the account's identity store, not in SQL, so a
+    `Principal` must carry the names of the groups the caller belongs to.
+    """
+    out: Dict[Tuple[Optional[str], str], Set[str]] = {}
+    with engine.connect() as conn:
+        cat = conn.exec_driver_sql("SELECT current_catalog()").scalar()
+        quoted = "`" + str(cat).replace("`", "``") + "`"
+        rows = conn.exec_driver_sql(_DBX_SQL.format(cat=quoted)).fetchall()
+        for schema, obj, grantee in rows:
+            name = str(grantee)
+            if name.casefold() == _DBX_EVERYONE:
+                name = "PUBLIC"
+            out.setdefault((schema, obj), set()).add(name)
+    return out
+
+
 GRANT_READERS["postgresql"] = _pg_grants
+GRANT_READERS["databricks"] = _dbx_grants
 GRANT_READERS["oracle"] = _ora_grants
 GRANT_READERS["mysql"] = _my_grants
 ROLE_GRAPH_READERS["postgresql"] = _pg_role_graph
