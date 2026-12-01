@@ -203,12 +203,13 @@ class AuditLog:
                     import logging
                     logging.getLogger("schemagate.audit").exception("audit signing failed")
             self._ring.append(rec)
-            self.stats["records"] += 1
             if not rec.get("ok", True):
                 self.stats["errors"] += 1
             if rec.get("refused") or rec.get("denied"):
                 self.stats["refused"] += 1
             if self.path is None:
+                # No file: the ring is the record, so counting here is counting the record.
+                self.stats["records"] += 1
                 return rec
             # Rotation is best effort and separate from the append: a failed rename (read-only
             # directory, full disk, a Windows sharing violation) must not cost us the record that
@@ -224,9 +225,13 @@ class AuditLog:
                     fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
                     fh.write("\n")
             except OSError:
+                # The record did not reach the file, so `health` must not report one that an
+                # operator cannot read back from disk.
                 self.stats["write_failures"] += 1
                 import logging
                 logging.getLogger("schemagate.audit").exception("audit write failed")
+            else:
+                self.stats["records"] += 1
         return rec
 
     def _rotate_if_needed(self) -> None:

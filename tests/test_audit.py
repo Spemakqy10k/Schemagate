@@ -291,3 +291,33 @@ def test_rotation_failure_does_not_drop_the_record(tmp_path, monkeypatch):
     # the record is on disk even though rotation failed, and the failure was counted
     assert (tmp_path / "audit.jsonl").read_text().count("\n") >= 1
     assert log.stats["write_failures"] >= 1
+
+
+def test_failed_append_is_not_reported_as_a_record(tmp_path, monkeypatch):
+    """`records` must count what reached the file, not what was attempted."""
+    import pathlib as _pathlib
+
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path)
+
+    original_open = _pathlib.Path.open
+
+    def failing_open(self, *a, **kw):  # noqa: ANN001 - monkeypatched stand-in
+        if self.name == "audit.jsonl" and (a and a[0] == "a"):
+            raise OSError("no space left on device")
+        return original_open(self, *a, **kw)
+
+    monkeypatch.setattr(_pathlib.Path, "open", failing_open)
+    log.record({"tool": "select_schema", "args": {"q": 1}, "ok": True})
+
+    assert log.stats["records"] == 0
+    assert log.stats["write_failures"] == 1
+    # the ring still holds it: the caller's decision is not lost from `health`
+    assert len(log.recent(5)) == 1
+
+
+def test_ring_only_log_counts_every_record(tmp_path):
+    log = AuditLog(None)
+    for i in range(3):
+        log.record({"tool": "select_schema", "args": {"q": i}, "ok": True})
+    assert log.stats["records"] == 3
