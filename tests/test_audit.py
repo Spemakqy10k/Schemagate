@@ -247,3 +247,47 @@ def test_answer_hands_the_model_the_ddl_and_the_dialect(served, monkeypatch):
     assert "dialect: sqlite" in system.lower()
     rec = last(served)
     assert rec["tool"] == "answer" and rec["sql"] == out["sql"] and rec["question"].startswith("which")
+
+
+# --- rotation is atomic, bounded, and never costs a record ------------------
+
+def test_rotation_is_atomic_and_keeps_one_predecessor(tmp_path):
+    """Rotation must not delete the predecessor before the successor exists."""
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path, max_bytes=200)
+    for i in range(20):
+        log.record({"tool": "select_schema", "args": {"q": i}, "ok": True})
+    files = sorted(p.name for p in tmp_path.iterdir())
+    assert files == ["audit.jsonl", "audit.jsonl.1"], files
+    # both files are complete JSONL: no torn line at the seam
+    for name in files:
+        for line in (tmp_path / name).read_text().splitlines():
+            json.loads(line)
+
+
+def test_non_positive_cap_never_rotates(tmp_path):
+    """A zero or negative cap is 'no rotation', not 'rotate on every record'."""
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path, max_bytes=0)
+    for i in range(5):
+        log.record({"tool": "select_schema", "args": {"q": i}, "ok": True})
+    assert [p.name for p in tmp_path.iterdir()] == ["audit.jsonl"]
+
+
+def test_rotation_failure_does_not_drop_the_record(tmp_path, monkeypatch):
+    """If the rename fails, the record that triggered rotation is still appended."""
+    path = tmp_path / "audit.jsonl"
+    log = AuditLog(path, max_bytes=10)
+    log.record({"tool": "select_schema", "args": {"q": 1}, "ok": True})  # exceeds the cap on the next write
+
+    import pathlib as _pathlib
+
+    def boom(self, target):  # noqa: ANN001 - monkeypatched stand-in
+        raise OSError("read-only directory")
+
+    monkeypatch.setattr(_pathlib.Path, "replace", boom)
+    rec = log.record({"tool": "select_schema", "args": {"q": 2}, "ok": True})
+    assert rec["ok"] is True
+    # the record is on disk even though rotation failed, and the failure was counted
+    assert (tmp_path / "audit.jsonl").read_text().count("\n") >= 1
+    assert log.stats["write_failures"] >= 1

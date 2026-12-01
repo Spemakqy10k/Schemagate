@@ -210,8 +210,16 @@ class AuditLog:
                 self.stats["refused"] += 1
             if self.path is None:
                 return rec
+            # Rotation is best effort and separate from the append: a failed rename (read-only
+            # directory, full disk, a Windows sharing violation) must not cost us the record that
+            # triggered it. The append is the part that cannot be skipped.
             try:
                 self._rotate_if_needed()
+            except OSError:
+                self.stats["write_failures"] += 1
+                import logging
+                logging.getLogger("schemagate.audit").exception("audit rotation failed")
+            try:
                 with self.path.open("a", encoding="utf-8") as fh:
                     fh.write(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
                     fh.write("\n")
@@ -227,12 +235,15 @@ class AuditLog:
             size = self.path.stat().st_size
         except FileNotFoundError:
             return
-        if size < self.max_bytes:
+        # A non-positive cap means "never rotate": the alternative is a rename per record, which
+        # turns an audit log into a directory of one-line files.
+        if self.max_bytes <= 0 or size < self.max_bytes:
             return
         prev = self.path.with_suffix(self.path.suffix + ".1")
-        if prev.exists():
-            prev.unlink()
-        self.path.rename(prev)
+        # replace() is one atomic step: there is no window where the predecessor has been deleted
+        # and the new file has not been renamed into place. unlink-then-rename has such a window,
+        # and a crash inside it is exactly the gap an audit trail cannot afford.
+        self.path.replace(prev)
 
     # -- reading -----------------------------------------------------------
 
