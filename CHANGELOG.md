@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: backtick-quoted names on Databricks and BigQuery.** The SQL parser was not told the dialect for
+  Databricks, Snowflake, BigQuery or DuckDB, so `run_query` refused any statement that quoted a name with
+  backticks ("could not be parsed"). Found on a live Databricks warehouse. Both dialect maps now cover the four.
+- **Copies of a table in a variant schema rank below the original.** `tpch_sf10.orders` is treated as a copy of
+  `tpch.orders` when the schema is named `<base>_<something>` and the table has the same name, columns and
+  types. A copy is ranked below its original unless the question names the copy's schema, or the caller cannot
+  see the original. On the Databricks `samples` catalog (124 tables, the TPC-H tables in five schemas) the
+  questions with every needed table selected went from 1 of 6 to 3 of 6 at top_k=6. Listed by `shadows()`;
+  switched off with `shadow_suffixes=()` like the other copy rules.
+- **Unity Catalog grants on Databricks.** `restrict_from_grants` (and `SCHEMAGATE_RESTRICT_FROM_GRANTS=1`,
+  `--restrict-from-grants`) now reads who holds SELECT from Unity Catalog's information schema: table, schema
+  and catalog grants, ALL PRIVILEGES, and the table owner. A grant to `account users` means everyone. Group
+  membership is not readable through SQL, so the caller's roles must carry its group names. Run on a live
+  warehouse for the open-to-everyone case; the restricted case is unit-tested.
+- **docs/databricks.md**: schemagate on Databricks, with what was measured on a SQL warehouse and what was not
+  tested ([docs/databricks.md](docs/databricks.md), script in benchmarks/databricks/).
+
 ## 1.20.0
 
 **Make a slow query faster, with proof it returns the same rows** ([docs/optimize.md](docs/optimize.md)).

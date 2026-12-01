@@ -206,7 +206,9 @@ def scan_text(sql: str, mode: str = "ansi", string_as: str = "''") -> str:
 
 
 _SQLGLOT_READ = {"postgresql": "postgres", "postgres": "postgres", "mssql": "tsql", "tsql": "tsql",
-                 "mysql": "mysql", "mariadb": "mysql", "oracle": "oracle", "sqlite": "sqlite"}
+                 "mysql": "mysql", "mariadb": "mysql", "oracle": "oracle", "sqlite": "sqlite",
+                 "databricks": "databricks", "snowflake": "snowflake", "bigquery": "bigquery",
+                 "duckdb": "duckdb"}
 
 
 def statement_count(sql: str, dialect: str = "") -> int:

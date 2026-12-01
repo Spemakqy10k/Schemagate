@@ -583,7 +583,11 @@ _STAR = re.compile(r"\bselect\s+(?:distinct\s+|all\s+|top\s*\(?\s*\d+\s*\)?\s+)?
 
 #: SQLAlchemy dialect name -> sqlglot's.
 _SQLGLOT_DIALECT = {"postgresql": "postgres", "mssql": "tsql", "mysql": "mysql",
-                    "mariadb": "mysql", "oracle": "oracle", "sqlite": "sqlite"}
+                    "mariadb": "mysql", "oracle": "oracle", "sqlite": "sqlite",
+                    # Without these the generic parser reads the statement, and a
+                    # backtick-quoted name (Databricks, BigQuery) does not parse at all.
+                    "databricks": "databricks", "snowflake": "snowflake",
+                    "bigquery": "bigquery", "duckdb": "duckdb"}
 
 
 class _Unparsed(Exception):
